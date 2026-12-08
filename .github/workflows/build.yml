@@ -1,0 +1,30 @@
+name: Build DIMx
+on: [push]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path external, output | Out-Null
+          Invoke-WebRequest "https://github.com/crosire/reshade/archive/refs/heads/main.zip" -OutFile "external/r.zip"
+          Expand-Archive "external/r.zip" "external" -Force
+          Invoke-WebRequest "https://github.com/ocornut/imgui/archive/refs/heads/master.zip" -OutFile "external/i.zip"
+          Expand-Archive "external/i.zip" "external" -Force
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - shell: pwsh
+        run: |
+          $cpp = Get-ChildItem -Recurse -Filter "DIMx.cpp" | Select-Object -First 1
+          if (-not $cpp) { throw "DIMx.cpp tidak ditemukan" }
+          cl.exe /nologo /O2 /LD /std:c++17 /EHsc /DWIN32 /DNDEBUG /I"external\reshade-main\include" /I"external\imgui-master" "$($cpp.FullName)" /link /OUT:"output\DIMx.addon" dxgi.lib user32.lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $fx = Get-ChildItem -Recurse -Filter "DIMx_Core.fx" | Select-Object -First 1
+          if ($fx) { Copy-Item $fx.FullName "output\DIMx_Core.fx" }
+          $ini = Get-ChildItem -Recurse -Filter "DIMx_hashes.ini" | Select-Object -First 1
+          if ($ini) { Copy-Item $ini.FullName "output\DIMx_hashes.ini" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DIMx-Addon-Ready-To-Use
+          path: output/
